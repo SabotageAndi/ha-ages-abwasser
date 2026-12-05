@@ -22,6 +22,7 @@ BASE_URL = "https://abwasser.ages.at/de/"
 PLOT_URL = BASE_URL + "cache/plotly/sarscov2_development.json"
 DEVELOPMENT = "sarscov2_development"
 TREND_MAP = "sarscov2_trendindicators"
+TREND_TABLE = TREND_MAP + "-view_DT_content"
 DOWNLOAD = DEVELOPMENT + "-download_DT_csv"
 
 TREND_LEVELS = {
@@ -333,33 +334,68 @@ class _ShinySession:
                 if payload.get("modal", {}).get("type") == "show":
                     await self._update({
                         ".clientdata_output_" + DOWNLOAD + "_hidden": False,
+                        ".clientdata_output_" + TREND_TABLE + "_hidden": False,
                     })
                 values = payload.get("values", {})
                 if values.get(TREND_MAP) is not None:
                     trend_map = values[TREND_MAP]
-                for item in payload.get("inputMessages", []):
-                    if item.get("id") == TREND_MAP + "_source_date_picker":
-                        choices = item["message"].get("choices", "")
-                        dates = re.findall(r'<option value="(\d{4}-\d{2}-\d{2})">', choices)
-                        if not dates:
-                            raise AGESDataError("AGES veröffentlicht keine Trendwoche")
-                        trend_week = max(date.fromisoformat(day) for day in dates)
-                if values.get(DOWNLOAD):
+                if values.get(TREND_TABLE):
+                    trend_week = await self._read_trend_week(
+                        values[TREND_TABLE]["x"]["options"]["ajax"]["url"]
+                    )
+                if values.get(DOWNLOAD) and csv_text is None:
                     csv_text = await self._download(values[DOWNLOAD])
+                    await self._update({TREND_MAP + "-view_DT_btn:shiny.action": 1})
             if self._received > self._acked:
                 await self._post("xhr_send", [f"ACK {self._received:X}"])
                 self._acked = self._received
         return csv_text, trend_map, trend_week
 
-    async def _download(self, path: str) -> str:
+    async def _read_trend_week(self, path: str) -> date:
+        """Die aktuelle Trendwoche aus der offiziellen Tabelle lesen."""
+        form = {
+            "draw": "1", "start": "0", "length": "-1",
+            "search[value]": "", "search[regex]": "false", "escape": "true",
+        }
+        for column in range(4):
+            form.update({
+                f"columns[{column}][data]": str(column),
+                f"columns[{column}][name]": "",
+                f"columns[{column}][searchable]": "true",
+                f"columns[{column}][orderable]": "true",
+                f"columns[{column}][search][value]": "",
+                f"columns[{column}][search][regex]": "false",
+            })
+        async with self._session.post(
+            self._session_url(path), data=form,
+            timeout=aiohttp.ClientTimeout(total=20), allow_redirects=False,
+        ) as response:
+            response.raise_for_status()
+            table = await response.json()
+        try:
+            rows = table["data"]
+            if not isinstance(rows, list) or not rows or table["recordsTotal"] != len(rows):
+                raise AGESDataError("Unvollständige AGES-Trendtabelle")
+            weeks = {date.fromisoformat(row[1]) for row in rows}
+            if len(weeks) != 1 or any(week.weekday() != 0 for week in weeks):
+                raise AGESDataError("Keine eindeutige Woche in der AGES-Trendtabelle")
+            return weeks.pop()
+        except (KeyError, IndexError, TypeError, ValueError) as err:
+            raise AGESDataError("Unbekanntes Format der AGES-Trendtabelle") from err
+
+    @staticmethod
+    def _session_url(path: str) -> str:
         if not isinstance(path, str) or not path.startswith("session/"):
             raise AGESDataError("Ungültiger AGES-Downloadpfad")
         url = urljoin(BASE_URL, path)
         parts = urlsplit(url)
         if parts.scheme != "https" or parts.netloc != "abwasser.ages.at" or not parts.path.startswith("/de/session/"):
             raise AGESDataError("AGES-Export verweist auf eine fremde Adresse")
+        return url
+
+    async def _download(self, path: str) -> str:
         async with self._session.get(
-            url, timeout=aiohttp.ClientTimeout(total=20), allow_redirects=False
+            self._session_url(path), timeout=aiohttp.ClientTimeout(total=20), allow_redirects=False
         ) as response:
             response.raise_for_status()
             if response.content_type != "text/csv":

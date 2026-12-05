@@ -6,6 +6,8 @@ import importlib.util
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import AsyncMock, MagicMock, patch
+import json
 
 # Der Parser bleibt ohne Home-Assistant-Laufzeit prüfbar.
 SPEC = importlib.util.spec_from_file_location(
@@ -136,6 +138,67 @@ class ParseDataTests(unittest.TestCase):
         for csv in ["<html>Service unavailable</html>", HEADER]:
             with self.subTest(csv=csv), self.assertRaises(API.AGESDataError):
                 API.parse_data(csv, {"data": []}, trend_map(["Wien"], [2], [0]), WEEK)
+
+
+class ShinyTrendWeekTests(unittest.IsolatedAsyncioTestCase):
+    def table_session(self, payload):
+        session = MagicMock()
+        response = MagicMock()
+        response.json = AsyncMock(return_value=payload)
+        session.post.return_value.__aenter__ = AsyncMock(return_value=response)
+        return session
+
+    async def test_current_table_overrides_stale_historical_date_choices(self):
+        current = date(2026, 11, 30)
+        session = self.table_session({
+            "recordsTotal": 2,
+            "data": [["Wien", "2026-11-30", "60.3%", "starker Anstieg"],
+                     ["Amstetten (NÖ)", "2026-11-30", "47.8%", "mäßiger Anstieg"]],
+        })
+        shiny = API._ShinySession(session)
+        map_value = trend_map(["Wien"], [4], [60.26])
+        messages = [
+            {"config": {"sessionId": "example"}},
+            {"modal": {"type": "show"}},
+            {"values": {API.TREND_MAP: map_value, API.DOWNLOAD: "session/example/download/csv"},
+             "inputMessages": [{"id": API.TREND_MAP + "_source_date_picker",
+                                "message": {"choices": '<option value="2026-11-23">23.11.2026</option>'}}]},
+            {"modal": {"type": "show"}},
+            {"values": {API.TREND_TABLE: {"x": {"options": {"ajax": {
+                "url": "session/example/dataobj/trends?w=&nonce=example"}}}}}},
+        ]
+        frames = ["o\n"] + ["a" + json.dumps([f"{i:X}#0|m|" + json.dumps(message)])
+                                    for i, message in enumerate(messages)]
+        csv_text = HEADER + '2026-12-01;"Wien";"Wien";621\n'
+        incoming = iter(frames)
+
+        async def post(endpoint, messages=None):
+            return next(incoming) if endpoint == "xhr" else ""
+
+        with patch.object(shiny, "_post", AsyncMock(side_effect=post)), \
+             patch.object(shiny, "_download", AsyncMock(return_value=csv_text)):
+            csv_result, map_result, week = await shiny.read_data()
+        self.assertEqual(week, current)
+        plot = {"data": [plot_trace("Wien", ["2026-11-30"], [621.25])]}
+        station = API.parse_data(csv_result, plot, map_result, week)["Wien"]
+        self.assertEqual(station.sample_date, date(2026, 12, 1))
+        self.assertEqual(station.viral_load, 621.25)
+        self.assertEqual(station.trend_week, current)
+        self.assertEqual(station.trend_percent, 60.26)
+        self.assertFalse(station.current_week_missing)
+
+    async def test_inconsistent_empty_or_partial_trend_table_is_rejected(self):
+        for payload in [
+            {"recordsTotal": 2, "data": [["Wien", "2026-11-30"], ["Amstetten", "2026-11-23"]]},
+            {"recordsTotal": 0, "data": []},
+            {"recordsTotal": 2, "data": [["Wien", "2026-11-30"]]},
+            {"recordsTotal": 1, "data": [["Wien", "2026-12-01"]]},
+            {"recordsTotal": 1, "data": [["Wien", "kein Datum"]]},
+        ]:
+            with self.subTest(payload=payload), self.assertRaises(API.AGESDataError):
+                await API._ShinySession(self.table_session(payload))._read_trend_week(
+                    "session/example/dataobj/trends"
+                )
 
 
 if __name__ == "__main__":

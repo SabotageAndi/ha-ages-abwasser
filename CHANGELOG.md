@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.1.2
+
+- Die aktuelle Trendwoche stammt aus der offiziellen AGES-Trendtabelle. Eine veraltete historische Datumsauswahl blockiert neue Messungen nicht mehr.
+- Regression für eine veraltete Datumsauswahl bei neuen Proben sowie widersprüchliche und unvollständige Trendtabellen.
+
 ## 0.1.1
 
 - Reguläre SockJS-Sitzungskennungen, Cache-Buster und Sequenzbestätigungen für aufeinanderfolgende Abrufe mit derselben Home-Assistant-HTTP-Sitzung.
