@@ -34,6 +34,12 @@ Die Integration benötigt keine AGES-Zugangsdaten und keine YAML-Konfiguration.
 
 Den Ordner `custom_components/ages_abwasser` aus dem Repository vollständig nach `/config/custom_components/ages_abwasser` kopieren. Danach Home Assistant neu starten und die Integration über **Geräte & Dienste** hinzufügen.
 
+## Aktualisierung
+
+Alle Kläranlagen werden gemeinsam täglich um **13:00 Uhr in der konfigurierten Home-Assistant-Zeitzone** aktualisiert. Sommer- und Winterzeit werden berücksichtigt.
+
+Beim Start oder Neuladen der Integration erfolgt sofort ein erster Abruf. Manuelle Aktualisierungen sind weiterhin möglich und verschieben den täglichen Termin nicht. Ist Home Assistant um 13:00 Uhr ausgeschaltet, erfolgt der nächste Abruf beim Start.
+
 ## Messlücken und Nachweisgrenzen
 
 - `<NG` bezeichnet einen Wert unter der analytischen Nachweisgrenze; `<BG` einen Wert unter der Bestimmungsgrenze. In beiden Fällen bleibt der numerische Viruslast-Sensor `unknown`. Der Messstatus benennt die Grenze. Ein von AGES verwendeter Ersatzwert wird nicht als quantitative Messung ausgegeben.

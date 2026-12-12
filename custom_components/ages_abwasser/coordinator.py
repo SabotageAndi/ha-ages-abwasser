@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import AGESClient, AGESDataError, StationData
-from .const import DOMAIN, REQUEST_TIMEOUT, UPDATE_INTERVAL
+from .const import DOMAIN, REQUEST_TIMEOUT
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -32,7 +32,6 @@ class AGESDataUpdateCoordinator(DataUpdateCoordinator[dict[str, StationData]]):
             _LOGGER,
             config_entry=config_entry,
             name=DOMAIN,
-            update_interval=UPDATE_INTERVAL,
             always_update=False,
         )
         self.client = client

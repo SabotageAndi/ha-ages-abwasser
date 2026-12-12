@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.1.3
+
+- Täglicher gemeinsamer Abruf um 13:00 Uhr in der Home-Assistant-Zeitzone, einschließlich Sommer- und Winterzeit.
+- Sofortiger Abruf beim Start und manuelle Aktualisierungen bleiben erhalten; sie verschieben den täglichen Termin nicht.
+
 ## 0.1.2
 
 - Die aktuelle Trendwoche stammt aus der offiziellen AGES-Trendtabelle. Eine veraltete historische Datumsauswahl blockiert neue Messungen nicht mehr.
