@@ -38,14 +38,18 @@ Den Ordner `custom_components/ages_abwasser` aus dem Repository vollständig nac
 
 Alle Kläranlagen werden gemeinsam täglich um **13:00 Uhr in der konfigurierten Home-Assistant-Zeitzone** aktualisiert. Sommer- und Winterzeit werden berücksichtigt.
 
-Beim Start oder Neuladen der Integration erfolgt sofort ein erster Abruf. Manuelle Aktualisierungen sind weiterhin möglich und verschieben den täglichen Termin nicht. Ist Home Assistant um 13:00 Uhr ausgeschaltet, erfolgt der nächste Abruf beim Start.
+Beim Start oder Neuladen werden ausschließlich gespeicherte Messdaten geladen. AGES wird automatisch nur um 13:00 Uhr abgefragt; nach einem Fehler gibt es keine kurzfristigen Wiederholungen. Ist Home Assistant zu diesem Zeitpunkt ausgeschaltet, wartet der nächste automatische Abruf bis 13:00 Uhr am nächsten Tag. Manuelle Aktualisierungen sind weiterhin möglich und verschieben den täglichen Termin nicht.
+
+Die letzten erfolgreich abgerufenen Messdaten werden lokal gespeichert und bleiben bei einem AGES-Ausfall auch nach einem Neustart sichtbar. `data_stale: true` kennzeichnet einen fehlgeschlagenen Abruf oder noch nicht erneut geprüfte Daten nach dem Start. `last_successful_update` enthält den Zeitpunkt des letzten erfolgreichen Abrufs; Probedatum und Trendwoche bleiben unverändert.
+
+Beim Update von einer früheren Version übernimmt die Integration einmalig die letzten vollständigen Messdaten aus der noch vorhandenen Home-Assistant-Recorder-Historie. Ist dort kein vollständiger Datensatz mehr gespeichert oder der Recorder deaktiviert, bleiben betroffene Sensoren bis zum ersten erfolgreichen Abruf `unavailable`. Für übernommene Altdaten ist der letzte erfolgreiche Abrufzeitpunkt unbekannt (`null`).
 
 ## Messlücken und Nachweisgrenzen
 
 - `<NG` bezeichnet einen Wert unter der analytischen Nachweisgrenze; `<BG` einen Wert unter der Bestimmungsgrenze. In beiden Fällen bleibt der numerische Viruslast-Sensor `unknown`. Der Messstatus benennt die Grenze. Ein von AGES verwendeter Ersatzwert wird nicht als quantitative Messung ausgegeben.
 - Fehlt eine Probe in der neuesten veröffentlichten Trendwoche, bleiben die letzte Viruslast und ihr tatsächliches Probedatum erhalten. Der Messstatus zeigt **Keine aktuelle Probe**. Das Attribut `current_week_missing` ist dann `true`; `measurement_status` am Messstatus-Sensor beschreibt weiterhin die letzte vorhandene Probe.
 - Der Trend kann trotz einer fehlenden aktuellen Probe verfügbar sein, da AGES ihn aus mehreren Wochen berechnet. `trend_week` bezeichnet den Montag der offiziellen Trendwoche; `trend_percent` die mittlere relative Änderung pro Woche, nicht den Unterschied zwischen zwei Einzelproben.
-- Bei Abruffehlern oder unvereinbaren Datenquellen werden die Sensoren `unavailable`. Es gibt keine Ersatznullen. Anlagen, die aus der Quelle verschwinden, behalten ihre Entitäts-IDs und werden ebenfalls `unavailable`.
+- Bei Abruffehlern oder unvereinbaren Datenquellen bleiben die letzten erfolgreich abgerufenen Werte sichtbar und erhalten `data_stale: true`. Ohne bisherige Messdaten bleibt der Sensor `unavailable`. Es gibt keine Ersatznullen. Anlagen, die bei einem erfolgreichen Abruf aus der Quelle verschwinden, behalten ihre Entitäts-IDs und werden `unavailable`.
 - Messwerte können von AGES nachträglich korrigiert werden. Bei mehreren Proben in derselben Woche wird der gerundete CSV-Wert mit den Diagrammbeobachtungen abgeglichen. Bleibt die Zuordnung mehrdeutig, schlägt der Abruf fehl, statt ein Probedatum zu erfinden.
 
 Home Assistant zeichnet die künftig abgerufenen Zustände über seinen Recorder auf. Die Zeitstempel dieser Historie sind die Abrufzeitpunkte. Die AGES-Historie wird nicht rückwirkend in den Recorder importiert.
@@ -58,14 +62,14 @@ Diese Schnittstellen gehören zum Dashboard und sind keine zugesicherte öffentl
 
 ## Entwicklung und Prüfung
 
-Python 3.14, für die isolierten Parser-Prüfungen genügt `aiohttp`:
+Python 3.14 und Home Assistant 2026.12.1 für die isolierten Integrationsprüfungen:
 
 ```sh
-python -m pip install aiohttp
+python -m pip install homeassistant==2026.12.1
 python -m unittest discover -s tests -v
 ```
 
-Die Regressionstests prüfen Probedaten, Nachweisgrenzen, Messlücken, Mehrfachproben, mehrdeutige Zuordnungen und fehlerhafte oder widersprüchliche Quellen. GitHub Actions führt diese Prüfungen bei Pushes und Pull Requests aus.
+Die Regressionstests prüfen Probedaten, Nachweisgrenzen, Messlücken, Mehrfachproben, mehrdeutige Zuordnungen und fehlerhafte oder widersprüchliche Quellen. Zusätzlich prüfen sie tägliche Ausfallabrufe, unveränderte alte Sensorwerte, persistente Wiederherstellung und die Übernahme der Recorder-Historie. GitHub Actions führt diese Prüfungen bei Pushes und Pull Requests aus.
 
 ## Lizenz
 

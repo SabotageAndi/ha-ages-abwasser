@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.1.4
+
+- Automatische Abrufe ausschließlich täglich um 13:00 Uhr; keine AGES-Abfrage beim Start und keine kurzfristigen Wiederholungen bei Ausfällen.
+- Letzte erfolgreiche Messdaten bleiben bei Ausfällen sichtbar und werden nach einem Neustart wiederhergestellt. `data_stale` und `last_successful_update` kennzeichnen ihren Abrufstand.
+- Vorhandene Messdaten älterer Versionen werden einmalig aus der Recorder-Historie übernommen, soweit dort vollständige Daten erhalten sind.
+
 ## 0.1.3
 
 - Täglicher gemeinsamer Abruf um 13:00 Uhr in der Home-Assistant-Zeitzone, einschließlich Sommer- und Winterzeit.

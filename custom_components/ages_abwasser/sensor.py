@@ -17,6 +17,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import StationData
+from .cache import registered_stations
 from .const import DOMAIN, ENTRY_UNIQUE_ID, MEASUREMENT_STATUS_OPTIONS, TREND_OPTIONS
 from .coordinator import AGESConfigEntry, AGESDataUpdateCoordinator
 
@@ -81,9 +82,6 @@ async def async_setup_entry(
     @callback
     def async_add_stations() -> None:
         """Neue Anlagen ergänzen, bestehende Entitäten niemals löschen."""
-        if not coordinator.last_update_success:
-            return
-
         new_stations = set(coordinator.data) - known_stations
         if not new_stations:
             return
@@ -96,6 +94,14 @@ async def async_setup_entry(
             ]
         )
 
+    known_stations.update(registered_stations(hass, entry.entry_id))
+    async_add_entities(
+        [
+            AGESAbwasserSensor(coordinator, station_name, description)
+            for station_name in sorted(known_stations)
+            for description in SENSOR_DESCRIPTIONS
+        ]
+    )
     entry.async_on_unload(coordinator.async_add_listener(async_add_stations))
     async_add_stations()
 
@@ -120,7 +126,7 @@ class AGESAbwasserSensor(CoordinatorEntity[AGESDataUpdateCoordinator], SensorEnt
         self._attr_unique_id = f"{station_id}/{description.key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, station_id)},
-            name=coordinator.data[station_name].name,
+            name=station_name,
             manufacturer="AGES",
             model="SARS-CoV-2-Abwassermonitoring",
             entry_type=DeviceEntryType.SERVICE,
@@ -128,8 +134,8 @@ class AGESAbwasserSensor(CoordinatorEntity[AGESDataUpdateCoordinator], SensorEnt
 
     @property
     def available(self) -> bool:
-        """Bei Abruffehlern und verschwundenen Stationsdaten nicht verfügbar sein."""
-        return super().available and self._station_name in self.coordinator.data
+        """Letzte echte Messdaten auch bei einem fehlgeschlagenen Abruf anzeigen."""
+        return self._station_name in self.coordinator.data
 
     @property
     def native_value(self) -> date | float | str | None:
@@ -149,6 +155,8 @@ class AGESAbwasserSensor(CoordinatorEntity[AGESDataUpdateCoordinator], SensorEnt
         attributes: dict[str, Any] = {
             "federal_state": station.federal_state,
             "current_week_missing": station.current_week_missing,
+            "data_stale": not self.coordinator.last_update_success,
+            "last_successful_update": self.coordinator.last_successful_update,
         }
         key = self.entity_description.key
         if key in ("viral_load", "measurement_status"):

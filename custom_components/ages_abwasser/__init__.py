@@ -14,13 +14,13 @@ PLATFORMS = (Platform.SENSOR,)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AGESConfigEntry) -> bool:
-    """Die Integration nach einem erfolgreichen ersten Datenabruf einrichten."""
+    """Gespeicherte Werte laden und ausschließlich den Tagesabruf planen."""
     coordinator = AGESDataUpdateCoordinator(
         hass,
         entry,
         AGESClient(async_get_clientsession(hass)),
     )
-    await coordinator.async_config_entry_first_refresh()
+    await coordinator.async_load_cached_data()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
